@@ -1,0 +1,56 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+)
+
+// ErrUnsupported is returned by a Harness for an operation it cannot provide
+// (e.g. per-query cost for a harness that records no per-turn usage).
+var ErrUnsupported = errors.New("not supported by this harness")
+
+// Capabilities declares what a harness can do so the UI can degrade
+// gracefully instead of showing empty or misleading data.
+type Capabilities struct {
+	HasCost    bool // session cost is recorded by the harness
+	HasQueries bool // per-query breakdown is available
+	CanDelete  bool // deleting the session file fully removes the session
+}
+
+// Harness abstracts one coding-agent's on-disk session storage and CLI so c9s
+// can browse and launch sessions from Claude Code, pi, Codex, etc. uniformly.
+type Harness interface {
+	// Kind is the stable identifier used in config and the HARNESS column.
+	Kind() string
+	// Scan returns every project (sessions grouped by directory) for the context.
+	Scan(ctx ContextConfig) ([]ProjectSummary, error)
+	// Queries returns the per-query breakdown for one session file.
+	Queries(path string) ([]QueryCost, error)
+	// ResumeCmd builds the command that resumes sess.
+	ResumeCmd(ctx ContextConfig, sess SessionSummary) (*exec.Cmd, error)
+	// NewCmd builds the command that starts a new session in dir.
+	NewCmd(ctx ContextConfig, dir string) (*exec.Cmd, error)
+	Caps() Capabilities
+}
+
+var harnesses = map[string]Harness{}
+
+func registerHarness(h Harness) { harnesses[h.Kind()] = h }
+
+// DefaultHarness is used when a context does not declare one, so configs
+// written before multi-harness support keep working.
+const DefaultHarness = "claude"
+
+// HarnessFor returns the harness for a context.
+func HarnessFor(ctx ContextConfig) (Harness, error) {
+	kind := ctx.Harness
+	if kind == "" {
+		kind = DefaultHarness
+	}
+	h, ok := harnesses[kind]
+	if !ok {
+		return nil, fmt.Errorf("unknown harness %q", kind)
+	}
+	return h, nil
+}
