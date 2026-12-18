@@ -67,14 +67,20 @@ contexts:
   pi:
     harness: pi                        # default is "claude"
     dir: "~/.pi/agent/sessions"        # optional; also honours PI_CODING_AGENT_SESSION_DIR
+  codex:
+    harness: codex
+    dir: "~/.codex"                    # optional; also honours CODEX_HOME
 ```
 
-Supported harnesses: `claude` (Claude Code) and `pi`. When contexts span more
+Supported harnesses: `claude` (Claude Code), `pi` and `codex`. Codex records
+tokens but no cost, so its cost shows as `—` (and projects mixing known and
+unknown cost show `≥$x`); deleting a Codex session removes only its rollout
+file, and the confirmation says Codex may still list it. When contexts span more
 than one harness, c9s adds a virtual **`all`** context that merges every
 context (projects are grouped by working directory) and shows a HARNESS
 column. Resume (`r`) and new (`n`) launch the session's own agent. With no
-config file, c9s adds a `pi` context automatically if `~/.pi/agent/sessions`
-exists and opens on `all`.
+config file, c9s adds `pi` / `codex` contexts automatically if
+`~/.pi/agent/sessions` / `~/.codex/sessions` exist and opens on `all`.
 
 ## Usage
 

@@ -18,6 +18,7 @@ type QueryCost struct {
 	Models        []string
 	Tokens        int64
 	CostUSD       float64
+	NoCost        bool // harness records no cost; shown as "—"
 }
 
 // usageBlock mirrors the per-turn "usage" object on an assistant message.

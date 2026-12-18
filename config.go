@@ -199,6 +199,10 @@ func autoDetect(cfg AppConfig) AppConfig {
 		cfg.Contexts["pi"] = ContextConfig{Harness: "pi", Dir: "~/.pi/agent/sessions"}
 		found = true
 	}
+	if st, err := os.Stat(filepath.Join(home, ".codex", "sessions")); err == nil && st.IsDir() {
+		cfg.Contexts["codex"] = ContextConfig{Harness: "codex", Dir: "~/.codex"}
+		found = true
+	}
 	if found {
 		cfg.CurrentContext = AllContext
 	}
