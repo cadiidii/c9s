@@ -69,3 +69,21 @@ Feature: Searching sessions
     And pressing "z" keeps asking
     And pressing "esc" cancels the question
     And pressing "p" starts a pi session in that session's directory
+
+  Scenario: Match snippets read as plain text, not raw JSON
+    Given real transcript files for those sessions
+    When I run the command ":grep SECOND"
+    Then the match snippets contain no JSON punctuation
+
+  Scenario Outline: Relative times use the right singular and plural
+    Then an age of <minutes> minutes reads "<text>"
+
+    Examples:
+      | minutes | text        |
+      | 0       | just now    |
+      | 1       | 1 min ago   |
+      | 5       | 5 mins ago  |
+      | 60      | 1 hour ago  |
+      | 180     | 3 hours ago |
+      | 1440    | 1 day ago   |
+      | 4320    | 3 days ago  |

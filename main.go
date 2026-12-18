@@ -948,11 +948,11 @@ func relTime(t time.Time) string {
 	case d < time.Minute:
 		return "just now"
 	case d < time.Hour:
-		return fmt.Sprintf("%d mins ago", int(d.Minutes()))
+		return agoUnit(int(d.Minutes()), "min")
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d hours ago", int(d.Hours()))
+		return agoUnit(int(d.Hours()), "hour")
 	default:
-		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
+		return agoUnit(int(d.Hours()/24), "day")
 	}
 }
 
@@ -993,4 +993,12 @@ func (m model) startGrep(query string) (tea.Model, tea.Cmd) {
 	m.statusMsg = fmt.Sprintf("grepping %d sessions for %q...", len(sessions), query)
 	run := grepCmd(sessions, query)
 	return m, func() tea.Msg { return run() }
+}
+
+// agoUnit formats "1 hour ago" / "2 hours ago" ("min" pluralises to "mins").
+func agoUnit(n int, unit string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s ago", unit)
+	}
+	return fmt.Sprintf("%d %ss ago", n, unit)
 }
