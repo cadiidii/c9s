@@ -82,6 +82,11 @@ column. Resume (`r`) and new (`n`) launch the session's own agent. With no
 config file, c9s adds `pi` / `codex` contexts automatically if
 `~/.pi/agent/sessions` / `~/.codex/sessions` exist and opens on `all`.
 
+Parsed session summaries are cached in `~/.cache/c9s/index.json` (validated by
+file size and mtime, safe to delete) and files are parsed in parallel; on this
+author's ~400 MB of history a cold scan of all harnesses takes ~1 s and a warm
+one ~1 ms.
+
 ## Usage
 
 ```sh

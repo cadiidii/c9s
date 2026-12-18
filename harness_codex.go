@@ -178,9 +178,9 @@ func (codexHarness) Scan(ctx ContextConfig) ([]ProjectSummary, error) {
 	})
 	names := codexNames(home)
 	var sessions []SessionSummary
-	for _, p := range files {
-		s, err := ParseCodexSession(p)
-		if err != nil && s.ID == "" {
+	for _, r := range parseFiles(files, ParseCodexSession) {
+		s := r.S
+		if r.Err != nil && s.ID == "" {
 			continue
 		}
 		s.CustomTitle = names[s.ID]
