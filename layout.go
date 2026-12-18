@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -205,6 +206,9 @@ func (m model) renderHeader() []string {
 	ctx := m.config.Contexts[m.config.CurrentContext]
 	tokens, cost := MonthlyTotals(m.projects, time.Now())
 	line1 := fmt.Sprintf("Context: [%s] (%s)  |  Base: %s/projects/", accentText.Render(m.config.CurrentContext), ctx.Alias, ctx.BaseDir)
+	if m.config.IsAll() {
+		line1 = fmt.Sprintf("Context: [%s] (every harness)  |  Base: %s", accentText.Render(AllContext), strings.Join(m.contextKeys()[1:], ", "))
+	}
 	line2 := fmt.Sprintf("Tokens (Month): %s      |  Estimated Spend: $%.2f", formatTokens(tokens), cost)
 	return []string{m.bar(headerStyle, line1), m.bar(headerStyle, line2)}
 }
@@ -231,6 +235,10 @@ func (m model) renderContexts() []string {
 	var rows [][]string
 	for _, key := range m.contextKeys() {
 		ctx := m.config.Contexts[key]
+		if key == AllContext && m.config.IsAllKey() {
+			rows = append(rows, []string{key, "(every harness)", "merged", map[bool]string{true: "(active)"}[key == m.config.CurrentContext]})
+			continue
+		}
 		status := ""
 		if key == m.config.CurrentContext {
 			status = "(active)"
@@ -251,9 +259,17 @@ func (m model) renderProjects() []string {
 		{title: "LAST ACTIVE", width: 14},
 		{title: "COST ($)", width: 10},
 	}
+	multi := m.config.MultiHarness()
+	if multi {
+		cols = append(cols[:1], append([]column{{title: "HARNESS", width: 12}}, cols[1:]...)...)
+	}
 	var rows [][]string
 	for _, p := range projects {
-		rows = append(rows, []string{p.Cwd, fmt.Sprint(len(p.Sessions)), relTime(p.LastActive), fmt.Sprintf("$%.2f", p.TotalCost)})
+		row := []string{p.Cwd, fmt.Sprint(len(p.Sessions)), relTime(p.LastActive), fmt.Sprintf("$%.2f", p.TotalCost)}
+		if multi {
+			row = append(row[:1], append([]string{harnessKinds(p)}, row[1:]...)...)
+		}
+		rows = append(rows, row)
 	}
 	return m.renderTable(cols, rows)
 }
@@ -267,6 +283,10 @@ func (m model) renderSessions() []string {
 	cols := []column{
 		{title: "SESSION ID / TIME", width: 20},
 		{title: "NAME", flex: 3, min: 12, max: 30},
+	}
+	multi := m.config.MultiHarness()
+	if multi {
+		cols = append(cols, column{title: "HARNESS", width: 7})
 	}
 	if global {
 		cols = append(cols, column{title: "PROJECT", flex: 4, min: 14, max: 45})
@@ -287,6 +307,9 @@ func (m model) renderSessions() []string {
 			id = id[:8]
 		}
 		row := []string{fmt.Sprintf("%s (%s)", id, relTime(sess.LastActive)), name}
+		if multi {
+			row = append(row, sess.Harness)
+		}
 		if global {
 			row = append(row, sessionProject(sess))
 		}
@@ -351,4 +374,18 @@ func (m model) renderFooter() string {
 		legend = fmt.Sprintf(" [%s] |%s", m.statusMsg, legend)
 	}
 	return m.bar(footerStyle, legend)
+}
+
+// harnessKinds lists the distinct harnesses of a project's sessions, e.g. "claude,pi".
+func harnessKinds(p ProjectSummary) string {
+	seen := map[string]bool{}
+	var kinds []string
+	for _, s := range p.Sessions {
+		if s.Harness != "" && !seen[s.Harness] {
+			seen[s.Harness] = true
+			kinds = append(kinds, s.Harness)
+		}
+	}
+	sort.Strings(kinds)
+	return strings.Join(kinds, ",")
 }

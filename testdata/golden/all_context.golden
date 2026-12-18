@@ -1,0 +1,12 @@
+ Context: [all] (every harness)  |  Base: pi, work
+ Tokens (Month): 1,350      |  Estimated Spend: $1.53
+
+SESSION ID / TIME    NAME             HARNESS LAST PROMPT                            EXCHNG TOKENS
+----------------------------------------------------------------------------------------------------
+claude-b (2 hours a… -                claude  claude prompt                          1      1,000
+pi-aaaa (4 hours ag… visualise-ups-m… pi      second prompt                          4      350
+
+
+
+
+ <Enter> Costs <s> Projects <n> New <r> Resume <v> Log <R> Rename <d> Del <Esc> Up <:> Cmd <q> Quit

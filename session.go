@@ -45,6 +45,7 @@ type jsonlLine struct {
 // SessionSummary is the per-session row shown in the Session View.
 type SessionSummary struct {
 	Harness    string // harness kind, e.g. "claude"
+	Context    string // key of the context this session was loaded from
 	ID         string
 	Path       string
 	ProjectDir string

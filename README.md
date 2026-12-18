@@ -64,7 +64,17 @@ contexts:
   personal:
     alias: "claude-personal"
     base_dir: "~/.claude-personal"
+  pi:
+    harness: pi                        # default is "claude"
+    dir: "~/.pi/agent/sessions"        # optional; also honours PI_CODING_AGENT_SESSION_DIR
 ```
+
+Supported harnesses: `claude` (Claude Code) and `pi`. When contexts span more
+than one harness, c9s adds a virtual **`all`** context that merges every
+context (projects are grouped by working directory) and shows a HARNESS
+column. Resume (`r`) and new (`n`) launch the session's own agent. With no
+config file, c9s adds a `pi` context automatically if `~/.pi/agent/sessions`
+exists and opens on `all`.
 
 ## Usage
 

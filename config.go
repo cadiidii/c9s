@@ -13,12 +13,53 @@ type ContextConfig struct {
 	Harness string            `yaml:"harness"` // defaults to "claude"
 	Alias   string            `yaml:"alias"`
 	BaseDir string            `yaml:"base_dir"`
+	Dir     string            `yaml:"dir"` // session storage dir for non-Claude harnesses
 	Env     map[string]string `yaml:"env"`
 }
 
 type AppConfig struct {
 	CurrentContext string                   `yaml:"current-context"`
 	Contexts       map[string]ContextConfig `yaml:"contexts"`
+}
+
+// AllContext is the virtual context that merges every configured context. It
+// only exists when contexts span more than one harness and the user has not
+// defined a real context with the same key.
+const AllContext = "all"
+
+// MultiHarness reports whether the configured contexts use more than one
+// harness, which turns on the HARNESS column and the merged "all" context.
+func (c AppConfig) MultiHarness() bool {
+	kinds := map[string]bool{}
+	for _, ctx := range c.Contexts {
+		k := ctx.Harness
+		if k == "" {
+			k = DefaultHarness
+		}
+		kinds[k] = true
+	}
+	return len(kinds) > 1
+}
+
+// IsAll reports whether the active context is the merged virtual one.
+func (c AppConfig) IsAll() bool {
+	_, real := c.Contexts[AllContext]
+	return c.CurrentContext == AllContext && !real && c.MultiHarness()
+}
+
+// IsAllKey reports whether "all" is the virtual context (not a user-defined one).
+func (c AppConfig) IsAllKey() bool {
+	_, real := c.Contexts[AllContext]
+	return !real && c.MultiHarness()
+}
+
+// ContextFor returns the context a session was loaded from, falling back to
+// the active one (needed because in "all" each session has its own context).
+func (c AppConfig) ContextFor(s SessionSummary) ContextConfig {
+	if ctx, ok := c.Contexts[s.Context]; ok {
+		return ctx
+	}
+	return c.Contexts[c.CurrentContext]
 }
 
 func defaultConfig() AppConfig {
@@ -50,7 +91,7 @@ func LoadConfig() (AppConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return defaultConfig(), nil
+			return autoDetect(defaultConfig()), nil
 		}
 		return defaultConfig(), fmt.Errorf("reading %s: %w", path, err)
 	}
@@ -142,4 +183,24 @@ func (c ContextConfig) ResolvedEnv() []string {
 		out = append(out, fmt.Sprintf("%s=%s", k, v))
 	}
 	return out
+}
+
+// autoDetect adds a context for each supported non-Claude harness whose
+// default session directory exists, and opens on the merged "all" context.
+// It only runs when there is no config file, so an explicit config is never
+// second-guessed.
+func autoDetect(cfg AppConfig) AppConfig {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return cfg
+	}
+	found := false
+	if st, err := os.Stat(filepath.Join(home, ".pi", "agent", "sessions")); err == nil && st.IsDir() {
+		cfg.Contexts["pi"] = ContextConfig{Harness: "pi", Dir: "~/.pi/agent/sessions"}
+		found = true
+	}
+	if found {
+		cfg.CurrentContext = AllContext
+	}
+	return cfg
 }

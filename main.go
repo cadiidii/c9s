@@ -97,17 +97,55 @@ func (m model) Init() tea.Cmd {
 
 func loadProjectsCmd(cfg AppConfig) tea.Cmd {
 	return func() tea.Msg {
-		ctx, ok := cfg.Contexts[cfg.CurrentContext]
-		if !ok {
-			return projectsLoadedMsg{contextKey: cfg.CurrentContext, err: fmt.Errorf("unknown context %q", cfg.CurrentContext)}
+		key := cfg.CurrentContext
+		if cfg.IsAll() {
+			projects, err := scanAll(cfg)
+			return projectsLoadedMsg{contextKey: key, projects: projects, err: err}
 		}
-		h, err := HarnessFor(ctx)
-		if err != nil {
-			return projectsLoadedMsg{contextKey: cfg.CurrentContext, err: err}
-		}
-		projects, err := h.Scan(ctx)
-		return projectsLoadedMsg{contextKey: cfg.CurrentContext, projects: projects, err: err}
+		projects, err := scanContext(cfg, key)
+		return projectsLoadedMsg{contextKey: key, projects: projects, err: err}
 	}
+}
+
+// scanContext scans one configured context and tags each session with it.
+func scanContext(cfg AppConfig, key string) ([]ProjectSummary, error) {
+	ctx, ok := cfg.Contexts[key]
+	if !ok {
+		return nil, fmt.Errorf("unknown context %q", key)
+	}
+	h, err := HarnessFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := h.Scan(ctx)
+	for i := range projects {
+		for j := range projects[i].Sessions {
+			projects[i].Sessions[j].Context = key
+		}
+	}
+	return projects, err
+}
+
+// scanAll merges every context into one project list grouped by directory.
+// One failing context does not hide the others; the first error is reported.
+func scanAll(cfg AppConfig) ([]ProjectSummary, error) {
+	keys := make([]string, 0, len(cfg.Contexts))
+	for k := range cfg.Contexts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var sessions []SessionSummary
+	var firstErr error
+	for _, k := range keys {
+		projects, err := scanContext(cfg, k)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("%s: %w", k, err)
+		}
+		for _, p := range projects {
+			sessions = append(sessions, p.Sessions...)
+		}
+	}
+	return GroupByCwd(sessions), firstErr
 }
 
 func loadQueriesCmd(sess SessionSummary, h Harness) tea.Cmd {
@@ -410,7 +448,7 @@ func (m model) handleEnter() (tea.Model, tea.Cmd) {
 		m.queries = nil
 		m.activeView = viewQueries
 		m.cursor = 0
-		h, err := HarnessFor(m.config.Contexts[m.config.CurrentContext])
+		h, err := HarnessFor(m.config.ContextFor(sess))
 		if err != nil {
 			m.statusMsg = err.Error()
 			return m, nil
@@ -482,6 +520,7 @@ func (m model) handleToggleSessions() (tea.Model, tea.Cmd) {
 
 func (m model) handleNewSession() (tea.Model, tea.Cmd) {
 	var dir string
+	var ref SessionSummary // the row's newest session, to pick its harness/context
 	switch m.activeView {
 	case viewProjects:
 		projects := m.visibleProjects()
@@ -489,16 +528,20 @@ func (m model) handleNewSession() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		dir = projects[m.cursor].Cwd
+		if len(projects[m.cursor].Sessions) > 0 {
+			ref = projects[m.cursor].Sessions[0]
+		}
 	case viewSessions:
 		sessions := m.visibleSessions()
 		if m.cursor >= len(sessions) {
 			return m, nil
 		}
 		dir = sessions[m.cursor].Cwd
+		ref = sessions[m.cursor]
 	default:
 		return m, nil
 	}
-	ctx := m.config.Contexts[m.config.CurrentContext]
+	ctx := m.config.ContextFor(ref)
 
 	h, err := HarnessFor(ctx)
 	if err != nil {
@@ -528,7 +571,7 @@ func (m model) handleResume() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	sess := sessions[m.cursor]
-	ctx := m.config.Contexts[m.config.CurrentContext]
+	ctx := m.config.ContextFor(sess)
 
 	h, err := HarnessFor(ctx)
 	if err != nil {
@@ -626,11 +669,14 @@ func (m *model) removeSession(path string) {
 // ------------------------------------------------------------------
 
 func (m model) contextKeys() []string {
-	keys := make([]string, 0, len(m.config.Contexts))
+	keys := make([]string, 0, len(m.config.Contexts)+1)
 	for k := range m.config.Contexts {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	if _, real := m.config.Contexts[AllContext]; !real && m.config.MultiHarness() {
+		keys = append([]string{AllContext}, keys...)
+	}
 	return keys
 }
 
