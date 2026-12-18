@@ -45,6 +45,7 @@ type jsonlLine struct {
 // SessionSummary is the per-session row shown in the Session View.
 type SessionSummary struct {
 	Harness    string // harness kind, e.g. "claude"
+	NoCost     bool   // harness records no cost (shown as "—")
 	Context    string // key of the context this session was loaded from
 	ID         string
 	Path       string
@@ -72,6 +73,9 @@ type ProjectSummary struct {
 	LastActive  time.Time
 	TotalCost   float64
 	TotalTokens int64
+	// UnknownCost counts sessions whose harness records no cost, so totals
+	// can be shown as partial ("≥$x") or unknown ("—").
+	UnknownCost int
 }
 
 // ParseSession reads one <session-id>.jsonl file and extracts summary stats.

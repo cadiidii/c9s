@@ -16,7 +16,10 @@ var ErrUnsupported = errors.New("not supported by this harness")
 type Capabilities struct {
 	HasCost    bool // session cost is recorded by the harness
 	HasQueries bool // per-query breakdown is available
-	CanDelete  bool // deleting the session file fully removes the session
+	CanDelete  bool // the session file can be deleted
+	// DeleteNote, if set, is shown in the delete confirmation (e.g. when the
+	// harness keeps its own index that c9s must not touch).
+	DeleteNote string
 }
 
 // Harness abstracts one coding-agent's on-disk session storage and CLI so c9s
@@ -79,6 +82,9 @@ func GroupByCwd(sessions []SessionSummary) []ProjectSummary {
 		p.Sessions = append(p.Sessions, s)
 		p.TotalCost += s.CostUSD
 		p.TotalTokens += s.Tokens
+		if s.NoCost {
+			p.UnknownCost++
+		}
 		if s.LastActive.After(p.LastActive) {
 			p.LastActive = s.LastActive
 			if s.GitBranch != "" {

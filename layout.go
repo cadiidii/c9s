@@ -180,7 +180,7 @@ func (m model) View() string {
 func (m model) bodyLines() []string {
 	switch {
 	case m.confirmDelete != nil:
-		return []string{errorStyle.Render(fmt.Sprintf("Are you sure you want to delete session %s? (y/n)", m.confirmDelete.ID))}
+		return []string{errorStyle.Render(fmt.Sprintf("Are you sure you want to delete session %s? (y/n)%s", m.confirmDelete.ID, m.deleteNote(*m.confirmDelete)))}
 	case m.loading:
 		return []string{dimStyle.Render("Scanning project history...")}
 	case m.loadErr != nil:
@@ -265,7 +265,7 @@ func (m model) renderProjects() []string {
 	}
 	var rows [][]string
 	for _, p := range projects {
-		row := []string{p.Cwd, fmt.Sprint(len(p.Sessions)), relTime(p.LastActive), fmt.Sprintf("$%.2f", p.TotalCost)}
+		row := []string{p.Cwd, fmt.Sprint(len(p.Sessions)), relTime(p.LastActive), projectCost(p)}
 		if multi {
 			row = append(row[:1], append([]string{harnessKinds(p)}, row[1:]...)...)
 		}
@@ -342,7 +342,7 @@ func (m model) renderQueries() []string {
 	for _, q := range m.queries {
 		rows = append(rows, []string{
 			fmt.Sprint(q.Index), relTime(q.Timestamp), modelsLabel(q.Models),
-			formatTokens(q.Tokens), fmt.Sprintf("$%.2f", q.CostUSD), q.PromptSummary,
+			formatTokens(q.Tokens), queryCost(q), q.PromptSummary,
 		})
 	}
 	return m.renderTable(cols, rows)
@@ -388,4 +388,32 @@ func harnessKinds(p ProjectSummary) string {
 	}
 	sort.Strings(kinds)
 	return strings.Join(kinds, ",")
+}
+
+// projectCost renders a project's cost: "—" when no session has a known cost,
+// "≥$x" when only some do.
+func projectCost(p ProjectSummary) string {
+	switch {
+	case len(p.Sessions) > 0 && p.UnknownCost == len(p.Sessions):
+		return "—"
+	case p.UnknownCost > 0:
+		return fmt.Sprintf("≥$%.2f", p.TotalCost)
+	}
+	return fmt.Sprintf("$%.2f", p.TotalCost)
+}
+
+func queryCost(q QueryCost) string {
+	if q.NoCost {
+		return "—"
+	}
+	return fmt.Sprintf("$%.2f", q.CostUSD)
+}
+
+// deleteNote is the harness-specific caveat appended to the delete prompt.
+func (m model) deleteNote(s SessionSummary) string {
+	h, err := HarnessFor(m.config.ContextFor(s))
+	if err != nil || h.Caps().DeleteNote == "" {
+		return ""
+	}
+	return " Note: " + h.Caps().DeleteNote + "."
 }
