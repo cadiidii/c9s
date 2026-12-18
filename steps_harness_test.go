@@ -55,8 +55,11 @@ type harnessWorld struct {
 
 // fixedSessions are deterministic rows for snapshot tests. LastActive is hours
 // ago so the relative-time column is stable across runs.
+// snapshotNow is the pinned clock for snapshot tests.
+var snapshotNow = time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+
 func fixedSessions() model {
-	now := time.Now()
+	now := snapshotNow
 	proj := ProjectSummary{DirName: "p", Cwd: "/work/alpha"}
 	for i, p := range []string{"fix the flaky test", "add pagination", "refactor config loader"} {
 		proj.Sessions = append(proj.Sessions, SessionSummary{
@@ -89,9 +92,11 @@ func initHarnessScenario(t *testing.T, ctx *godog.ScenarioContext) {
 
 	ctx.Before(func(c context.Context, sc *godog.Scenario) (context.Context, error) {
 		*w = harnessWorld{}
+		nowFunc = func() time.Time { return snapshotNow }
 		return c, nil
 	})
 	ctx.After(func(c context.Context, sc *godog.Scenario, err error) (context.Context, error) {
+		nowFunc = time.Now
 		if w.origPATH != "" {
 			os.Setenv("PATH", w.origPATH)
 		}

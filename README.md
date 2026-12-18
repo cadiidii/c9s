@@ -75,7 +75,10 @@ contexts:
 Supported harnesses: `claude` (Claude Code), `pi` and `codex`. Codex records
 tokens but no cost, so its cost shows as `—` (and projects mixing known and
 unknown cost show `≥$x`); deleting a Codex session removes only its rollout
-file, and the confirmation says Codex may still list it. When contexts span more
+file, and the confirmation says Codex may still list it. Codex names come from
+`session_index.jsonl`, then (read-only, if the `sqlite3` CLI is installed) the
+thread database's name, then its generated title; its git branch comes from the
+database too. When contexts span more
 than one harness, c9s adds a virtual **`all`** context that merges every
 context (projects are grouped by working directory) and shows a HARNESS
 column. Resume (`r`) and new (`n`) launch the session's own agent. With no
@@ -103,6 +106,7 @@ at the top. Press `s` to switch to the per-project list and back.
 | `:ctx`  | Switch to the Context View |
 | `:proj` | Switch to the Project View |
 | `:sess` | All-sessions view across every project, most recently used first (same as `s` from the Project View) |
+| `:grep <text>` | Full-text search through every transcript in the current context (all harnesses in `all`); lists matching sessions with a match count and snippet. `Esc` clears it |
 | `:q`    | Quit |
 
 ### Keys
@@ -110,13 +114,13 @@ at the top. Press `s` to switch to the per-project list and back.
 | Key | Action |
 |---|---|
 | `j` / `↓`, `k` / `↑` | Move selection |
-| `/` | Fuzzy-filter the current list |
+| `/` | Filter the current list as you type, k9s-style. Space-separated terms must all match name, id, last prompt, project path, git branch or harness (case-insensitive); `harness:pi` (or `h:pi`) restricts to one agent. In the Project View it also matches the names of a project's sessions |
 | `Enter` | Drill into the selected row (Context → Project → Session → Query) |
 | `Esc` | Clear filter, or back out one view |
 | `r` | Resume the selected session (`claude --resume <id>`) |
 | `v` | Open the selected session's raw `.jsonl` in `$EDITOR` |
 | `s` | Toggle between the Project View and the all-sessions list (newest first, with a PROJECT column) |
-| `n` | Start a new Claude Code session in the selected project's (Project View) or session's (Session View) directory, using the current context's profile |
+| `n` | Start a new session in the selected project's (Project View) or session's (Session View) directory, using that row's agent and profile. In the `all` context it first asks which agent (`c`laude, `p`i, codex `x`; `Enter` = the row's own) |
 | `R` | Rename the selected session (a display-only label that takes precedence over the name Claude Code shows, stored in `~/.config/c9s/session-names.yaml` — never touches the underlying transcript or its session ID, so `--resume` keeps working) |
 | `h` | Cycle the harness filter (all → claude → pi → codex); only when more than one harness is configured |
 | `d` | Delete the selected session (asks for `y`/`n` confirmation) |

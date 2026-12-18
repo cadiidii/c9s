@@ -61,9 +61,11 @@ func initPiScenario(ctx *godog.ScenarioContext) {
 	w := &piWorld{}
 	ctx.Before(func(c context.Context, sc *godog.Scenario) (context.Context, error) {
 		*w = piWorld{}
+		nowFunc = func() time.Time { return snapshotNow }
 		return c, nil
 	})
 	ctx.After(func(c context.Context, sc *godog.Scenario, err error) (context.Context, error) {
+		nowFunc = time.Now
 		if w.origPATH != "" {
 			os.Setenv("PATH", w.origPATH)
 		}
@@ -247,7 +249,7 @@ func initPiScenario(ctx *godog.ScenarioContext) {
 	})
 	ctx.Step(`^the screen for that merged view matches the saved snapshot "([^"]*)"$`, func(name string) error {
 		// Pin times so the relative-time column is stable.
-		now := time.Now()
+		now := snapshotNow
 		for i := range w.projects {
 			w.projects[i].LastActive = now.Add(-2 * time.Hour)
 			for j := range w.projects[i].Sessions {
@@ -336,7 +338,7 @@ func initPiScenario(ctx *godog.ScenarioContext) {
 	})
 
 	ctx.Step(`^a session active this month whose harness records no cost$`, func() error {
-		w.projects = GroupByCwd([]SessionSummary{{Cwd: "/p", NoCost: true, LastActive: time.Now()}})
+		w.projects = GroupByCwd([]SessionSummary{{Cwd: "/p", NoCost: true, LastActive: snapshotNow}})
 		w.cfg = AppConfig{CurrentContext: "work", Contexts: map[string]ContextConfig{"work": {Alias: "claude-work", BaseDir: "/x"}}}
 		return nil
 	})
