@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -106,6 +107,7 @@ func loadProjectsCmd(cfg AppConfig) tea.Cmd {
 			return projectsLoadedMsg{contextKey: key, projects: projects, err: err}
 		}
 		projects, err := scanContext(cfg, key)
+		flushSummaryCache()
 		return projectsLoadedMsg{contextKey: key, projects: projects, err: err}
 	}
 }
@@ -137,14 +139,28 @@ func scanAll(cfg AppConfig) ([]ProjectSummary, error) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	type result struct {
+		projects []ProjectSummary
+		err      error
+	}
+	results := make([]result, len(keys))
+	var wg sync.WaitGroup
+	for i, k := range keys {
+		wg.Add(1)
+		go func(i int, k string) {
+			defer wg.Done()
+			results[i].projects, results[i].err = scanContext(cfg, k)
+		}(i, k)
+	}
+	wg.Wait()
+	flushSummaryCache()
 	var sessions []SessionSummary
 	var firstErr error
-	for _, k := range keys {
-		projects, err := scanContext(cfg, k)
-		if err != nil && firstErr == nil {
-			firstErr = fmt.Errorf("%s: %w", k, err)
+	for i, r := range results {
+		if r.err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("%s: %w", keys[i], r.err)
 		}
-		for _, p := range projects {
+		for _, p := range r.projects {
 			sessions = append(sessions, p.Sessions...)
 		}
 	}
@@ -856,6 +872,9 @@ func main() {
 	cfg, err := LoadConfig()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "c9s: %v (continuing with defaults)\n", err)
+	}
+	if p := defaultCachePath(); p != "" {
+		enableSummaryCache(p)
 	}
 	sessionNames, err := LoadSessionNames()
 	if err != nil {
