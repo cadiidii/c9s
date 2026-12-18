@@ -1,0 +1,20 @@
+ Context: [work] (claude-work)  |  Base: ~/.claude-work/projects/
+ Tokens (Month): 6,000      |  Estimated Spend: $3.00
+
+SESSION ID / TIME    NAME               LAST PROMPT                                  EXCHNG TOKENS
+----------------------------------------------------------------------------------------------------
+aaaa0000 (2 hours a… -                  fix the flaky test                           10     1,000
+aaaa0001 (4 hours a… -                  add pagination                               20     2,000
+aaaa0002 (6 hours a… -                  refactor config loader                       30     3,000
+
+
+
+
+
+
+
+
+
+
+
+ <Enter> Costs <s> Projects <n> New <r> Resume <v> Log <R> Rename <d> Del <Esc> Up <:> Cmd <q> Quit

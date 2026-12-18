@@ -101,14 +101,18 @@ func loadProjectsCmd(cfg AppConfig) tea.Cmd {
 		if !ok {
 			return projectsLoadedMsg{contextKey: cfg.CurrentContext, err: fmt.Errorf("unknown context %q", cfg.CurrentContext)}
 		}
-		projects, err := ScanProjects(ResolveBaseDir(ctx.BaseDir))
+		h, err := HarnessFor(ctx)
+		if err != nil {
+			return projectsLoadedMsg{contextKey: cfg.CurrentContext, err: err}
+		}
+		projects, err := h.Scan(ctx)
 		return projectsLoadedMsg{contextKey: cfg.CurrentContext, projects: projects, err: err}
 	}
 }
 
-func loadQueriesCmd(sess SessionSummary) tea.Cmd {
+func loadQueriesCmd(sess SessionSummary, h Harness) tea.Cmd {
 	return func() tea.Msg {
-		queries, err := ParseSessionQueries(sess.Path)
+		queries, err := h.Queries(sess.Path)
 		return queriesLoadedMsg{sessionID: sess.ID, queries: queries, err: err}
 	}
 }
@@ -406,7 +410,12 @@ func (m model) handleEnter() (tea.Model, tea.Cmd) {
 		m.queries = nil
 		m.activeView = viewQueries
 		m.cursor = 0
-		return m, loadQueriesCmd(sess)
+		h, err := HarnessFor(m.config.Contexts[m.config.CurrentContext])
+		if err != nil {
+			m.statusMsg = err.Error()
+			return m, nil
+		}
+		return m, loadQueriesCmd(sess, h)
 	}
 	return m, nil
 }
@@ -491,7 +500,11 @@ func (m model) handleNewSession() (tea.Model, tea.Cmd) {
 	}
 	ctx := m.config.Contexts[m.config.CurrentContext]
 
-	c, err := buildNewSessionCmd(ctx, dir)
+	h, err := HarnessFor(ctx)
+	if err != nil {
+		return m, func() tea.Msg { return statusMsg("new session failed: " + err.Error()) }
+	}
+	c, err := h.NewCmd(ctx, dir)
 	if err != nil {
 		return m, func() tea.Msg {
 			return statusMsg("new session failed: " + err.Error())
@@ -517,7 +530,11 @@ func (m model) handleResume() (tea.Model, tea.Cmd) {
 	sess := sessions[m.cursor]
 	ctx := m.config.Contexts[m.config.CurrentContext]
 
-	c, err := buildResumeCmd(ctx, sess)
+	h, err := HarnessFor(ctx)
+	if err != nil {
+		return m, func() tea.Msg { return statusMsg("resume failed: " + err.Error()) }
+	}
+	c, err := h.ResumeCmd(ctx, sess)
 	if err != nil {
 		return m, func() tea.Msg {
 			return statusMsg("resume failed: " + err.Error())

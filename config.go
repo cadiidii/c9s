@@ -10,6 +10,7 @@ import (
 )
 
 type ContextConfig struct {
+	Harness string            `yaml:"harness"` // defaults to "claude"
 	Alias   string            `yaml:"alias"`
 	BaseDir string            `yaml:"base_dir"`
 	Env     map[string]string `yaml:"env"`

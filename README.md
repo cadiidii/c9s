@@ -111,4 +111,12 @@ go build -o c9s .     # build
 go vet ./...           # static checks
 go test ./...           # run the full BDD suite
 go test -run TestConfigFeatures -v .   # run one feature area
+go test -run TestHarnessFeatures -update .   # refresh screen snapshots in testdata/golden/
 ```
+
+Session sources are pluggable `Harness` implementations (`harness.go`;
+Claude Code is `harness_claude.go`). A context's optional `harness:` field
+selects one and defaults to `claude`, so existing configs are unchanged.
+Besides model-level steps, `features/harness.feature` drives the real program
+via teatest (screen snapshots) and runs fake `claude` programs on `PATH` to
+check how resume/new launch the agent.

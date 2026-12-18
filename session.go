@@ -44,6 +44,7 @@ type jsonlLine struct {
 
 // SessionSummary is the per-session row shown in the Session View.
 type SessionSummary struct {
+	Harness    string // harness kind, e.g. "claude"
 	ID         string
 	Path       string
 	ProjectDir string
@@ -83,8 +84,9 @@ func ParseSession(path string) (SessionSummary, error) {
 	defer f.Close()
 
 	sess := SessionSummary{
-		ID:   strings.TrimSuffix(filepath.Base(path), ".jsonl"),
-		Path: path,
+		Harness: "claude",
+		ID:      strings.TrimSuffix(filepath.Base(path), ".jsonl"),
+		Path:    path,
 	}
 
 	scanner := bufio.NewScanner(f)
