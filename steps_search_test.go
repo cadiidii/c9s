@@ -189,6 +189,24 @@ func initSearchScenario(ctx *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	ctx.Step(`^the match snippets contain no JSON punctuation$`, func() error {
+		for _, line := range strings.Split(ansi.Strip(w.m.View()), "\n") {
+			if strings.Contains(line, "[1] ") && strings.ContainsAny(strings.SplitN(line, "[1] ", 2)[1], "{}\"\\\\") {
+				return fmt.Errorf("snippet has JSON punctuation: %q", line)
+			}
+		}
+		return nil
+	})
+	ctx.Step(`^an age of (\d+) minutes reads "([^"]*)"$`, func(mins int, want string) error {
+		now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+		old := nowFunc
+		nowFunc = func() time.Time { return now }
+		defer func() { nowFunc = old }()
+		if got := relTime(now.Add(-time.Duration(mins) * time.Minute)); got != want {
+			return fmt.Errorf("got %q, want %q", got, want)
+		}
+		return nil
+	})
 	ctx.Step(`^the screen says no sessions contain "([^"]*)"$`, func(q string) error {
 		if out := ansi.Strip(w.m.View()); !strings.Contains(out, "No sessions contain \""+q+"\"") {
 			return fmt.Errorf("screen:\n%s", out)

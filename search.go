@@ -151,7 +151,7 @@ func grepFile(path string, needle []byte) (GrepHit, bool) {
 			if hi > len(line) {
 				hi = len(line)
 			}
-			hit.Snippet = truncate(string(line[lo:hi]), 140)
+			hit.Snippet = truncate(cleanSnippet(string(line[lo:hi])), 140)
 		}
 	}
 	return hit, hit.Count > 0
@@ -179,4 +179,17 @@ func sortedHitPaths(h map[string]GrepHit) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// cleanSnippet turns a slice of a raw JSON transcript line into readable text:
+// JSON punctuation becomes spaces and a partial leading word is dropped.
+func cleanSnippet(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch r {
+		case '{', '}', '[', ']', '"', '\\':
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(strings.Join(strings.Fields(s), " "))
 }
