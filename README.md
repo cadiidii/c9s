@@ -1,15 +1,33 @@
 # c9s
 
-A [K9s](https://k9scli.io/)-inspired terminal UI for browsing and managing
-[Claude Code](https://claude.com/claude-code) session history across
-multiple isolated profiles (e.g. `claude-work`, `claude-personal`).
+[![CI](https://github.com/cadiidii/c9s/actions/workflows/ci.yml/badge.svg)](https://github.com/cadiidii/c9s/actions/workflows/ci.yml)
+
+A [K9s](https://k9scli.io/)-inspired terminal UI for browsing, searching and
+resuming your AI coding-agent sessions. It reads the session history that
+[Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) and
+[OpenAI Codex CLI](https://github.com/openai/codex) already keep on disk, so
+"which session did I build that in?" is one keystroke away, whichever agent ran it.
 
 Switch contexts, drill from project → session → per-query cost breakdown,
-resume a session, view its raw transcript, or delete it — all keyboard-driven,
-no mouse required.
+filter by name, run a full-text search across every transcript, then resume a
+session, view its raw transcript, or delete it — all keyboard-driven.
+
+> **Note:** c9s reads undocumented, internal session formats of those tools,
+> which can change between versions. Parsing is tolerant (bad lines are
+> skipped) but a tool update may need a c9s update. Only the local session
+> files are read; nothing is sent anywhere. c9s is not affiliated with
+> Anthropic, OpenAI or pi.
 
 ## Features
 
+- **One view over several agents** — Claude Code, pi and Codex sessions side by
+  side in a merged `all` context, grouped by project directory, with a HARNESS
+  column; resume or start a session in the agent that owns it.
+- **Search like k9s** — `/` filters live by name, id, prompt, project, branch or
+  agent (`harness:pi`); `:grep <text>` searches the full text of every
+  transcript (~0.4 s over 400 MB of history).
+- **Fast** — files parse in parallel and summaries are cached, so warm starts take
+  milliseconds.
 - **Multi-profile contexts** — switch between isolated `CLAUDE_CONFIG_DIR`
   profiles without leaving the TUI.
 - **Real usage data** — project and session lists are built by scanning your
@@ -31,7 +49,14 @@ no mouse required.
 
 ## Installation
 
-Requires Go 1.24+.
+Requires Go 1.24+. Pre-built macOS/Linux binaries are on the
+[releases page](https://github.com/cadiidii/c9s/releases).
+
+```sh
+go install github.com/cadiidii/c9s@latest
+```
+
+Or from source:
 
 ```sh
 git clone <this-repo> ~/c9s
