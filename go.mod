@@ -1,4 +1,4 @@
-module c9s
+module github.com/cadiidii/c9s
 
 go 1.24.0
 
