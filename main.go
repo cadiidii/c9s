@@ -62,6 +62,9 @@ type model struct {
 	inCommand    bool
 	commandInput string
 
+	// harnessFilter limits lists to one harness ("" = all); cycled with h.
+	harnessFilter string
+
 	confirmDelete *SessionSummary
 	statusMsg     string
 
@@ -216,8 +219,8 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.statusMsg = fmt.Sprintf("deleted session %s", target.ID)
 				m.removeSession(target.Path)
-				if _, hadName := m.sessionNames[target.ID]; hadName {
-					delete(m.sessionNames, target.ID)
+				if _, hadName := m.sessionNames[nameKey(target)]; hadName {
+					delete(m.sessionNames, nameKey(target))
 					_ = SaveSessionNames(m.sessionNames)
 				}
 			}
@@ -298,6 +301,14 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "s":
 		return m.handleToggleSessions()
+
+	case "h":
+		if m.config.MultiHarness() {
+			m.harnessFilter = nextHarness(m.harnessFilter, m.config.HarnessKinds())
+			m.cursor = 0
+			m.offset = 0
+		}
+		return m, nil
 
 	case "n":
 		return m.handleNewSession()
@@ -602,8 +613,8 @@ func (m model) handleRenamePrompt() (tea.Model, tea.Cmd) {
 	}
 	sess := sessions[m.cursor]
 	m.renaming = true
-	m.renamingSession = sess.ID
-	m.renameInput = m.sessionNames[sess.ID]
+	m.renamingSession = nameKey(sess)
+	m.renameInput = m.sessionNames[nameKey(sess)]
 	return m, nil
 }
 
@@ -681,17 +692,48 @@ func (m model) contextKeys() []string {
 }
 
 func (m model) visibleProjects() []ProjectSummary {
-	if m.filterQuery == "" {
+	if m.filterQuery == "" && m.harnessFilter == "" {
 		return m.projects
 	}
 	q := strings.ToLower(m.filterQuery)
 	var out []ProjectSummary
 	for _, p := range m.projects {
+		if m.harnessFilter != "" && !projectHasHarness(p, m.harnessFilter) {
+			continue
+		}
 		if strings.Contains(strings.ToLower(p.Cwd), q) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+func projectHasHarness(p ProjectSummary, kind string) bool {
+	for _, s := range p.Sessions {
+		if s.Harness == kind || (s.Harness == "" && kind == DefaultHarness) {
+			return true
+		}
+	}
+	return false
+}
+
+// nextHarness cycles "" -> kinds[0] -> kinds[1] -> ... -> "".
+func nextHarness(cur string, kinds []string) string {
+	if cur == "" {
+		if len(kinds) > 0 {
+			return kinds[0]
+		}
+		return ""
+	}
+	for i, k := range kinds {
+		if k == cur {
+			if i+1 < len(kinds) {
+				return kinds[i+1]
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 func (m model) projectIndex(target ProjectSummary) int {
@@ -710,14 +752,17 @@ func (m model) visibleSessions() []SessionSummary {
 	} else {
 		base = AllSessions(m.projects)
 	}
-	if m.filterQuery == "" {
+	if m.filterQuery == "" && m.harnessFilter == "" {
 		return base
 	}
 	q := strings.ToLower(m.filterQuery)
 	var out []SessionSummary
 	for _, s := range base {
+		if m.harnessFilter != "" && s.Harness != m.harnessFilter && !(s.Harness == "" && m.harnessFilter == DefaultHarness) {
+			continue
+		}
 		if strings.Contains(strings.ToLower(s.LastPrompt), q) || strings.Contains(strings.ToLower(s.ID), q) ||
-			strings.Contains(strings.ToLower(m.sessionName(s)), q) ||
+			strings.Contains(strings.ToLower(m.sessionName(s)), q) || strings.Contains(strings.ToLower(s.Harness), q) ||
 			(m.sessionFilterProj < 0 && strings.Contains(strings.ToLower(sessionProject(s)), q)) {
 			out = append(out, s)
 		}
@@ -727,8 +772,19 @@ func (m model) visibleSessions() []SessionSummary {
 
 // sessionName is what the NAME column shows: a name set in c9s wins, then the
 // name from Claude Code (/rename, then its generated title).
+// nameKey is the key of a session's c9s-only label in session-names.yaml.
+// Claude Code sessions keep their bare session ID (so labels written before
+// multi-harness support still apply); other harnesses are prefixed with the
+// harness so IDs from different agents can never collide.
+func nameKey(s SessionSummary) string {
+	if s.Harness == "" || s.Harness == "claude" {
+		return s.ID
+	}
+	return s.Harness + ":" + s.ID
+}
+
 func (m model) sessionName(s SessionSummary) string {
-	if custom := m.sessionNames[s.ID]; custom != "" {
+	if custom := m.sessionNames[nameKey(s)]; custom != "" {
 		return custom
 	}
 	return s.Title()
