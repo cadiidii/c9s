@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -39,6 +40,34 @@ func (c AppConfig) MultiHarness() bool {
 		kinds[k] = true
 	}
 	return len(kinds) > 1
+}
+
+// harnessOrder is the stable order harnesses are cycled and listed in.
+var harnessOrder = []string{"claude", "pi", "codex"}
+
+// HarnessKinds lists the distinct harnesses in use, in a stable order.
+func (c AppConfig) HarnessKinds() []string {
+	used := map[string]bool{}
+	for _, ctx := range c.Contexts {
+		k := ctx.Harness
+		if k == "" {
+			k = DefaultHarness
+		}
+		used[k] = true
+	}
+	var out []string
+	for _, k := range harnessOrder {
+		if used[k] {
+			out = append(out, k)
+			delete(used, k)
+		}
+	}
+	var rest []string
+	for k := range used {
+		rest = append(rest, k)
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
 }
 
 // IsAll reports whether the active context is the merged virtual one.
