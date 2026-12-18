@@ -1,0 +1,9 @@
+{"type":"session","version":3,"id":"pi-aaaa","timestamp":"2026-12-04T10:33:17.718Z","cwd":"/tmp/alpha"}
+{"type":"session_info","id":"i1","parentId":null,"timestamp":"2026-12-04T10:33:35.225Z","name":"visualise-ups-meg"}
+{"type":"message","id":"m1","parentId":"i1","timestamp":"2026-12-04T10:34:00.000Z","message":{"role":"system","content":"ignored"}}
+{"type":"message","id":"m2","parentId":"m1","timestamp":"2026-12-04T10:35:00.000Z","message":{"role":"user","content":[{"type":"text","text":"first prompt"}]}}
+{"type":"message","id":"m3","parentId":"m2","timestamp":"2026-12-04T10:35:05.000Z","message":{"role":"assistant","model":"model-x","content":[{"type":"text","text":"ok"}],"usage":{"input":90,"output":10,"totalTokens":100,"cost":{"total":0.01}}}}
+{"type":"message","id":"m4","this line is truncated
+{"type":"message","id":"m5","parentId":"m3","timestamp":"2026-12-04T10:36:00.000Z","message":{"role":"user","content":[{"type":"text","text":"second prompt"}]}}
+{"type":"message","id":"m6","parentId":"m5","timestamp":"2026-12-04T10:36:05.000Z","message":{"role":"assistant","model":"model-x","content":[{"type":"text","text":"ok"}],"usage":{"input":180,"output":20,"totalTokens":200,"cost":{"total":0.02}}}}
+{"type":"usage","id":"u1","parentId":"m6","timestamp":"2026-12-04T10:37:00.000Z","kind":"cache_warm","usage":{"totalTokens":50,"cost":{"total":0.005}}}
