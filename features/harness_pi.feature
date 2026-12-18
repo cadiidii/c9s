@@ -50,3 +50,30 @@ Feature: pi sessions
     When I scan every context together
     And I resume the pi session from the merged view
     Then pi was launched with "--session" and the session's file
+
+  Scenario: The h key cycles a harness filter through the merged view
+    Given contexts for Claude Code and pi fixtures
+    And I scan every context together
+    And the merged Session View is open
+    When I press h
+    Then only claude sessions are listed
+    When I press h
+    Then only pi sessions are listed
+    When I press h
+    Then sessions from every harness are listed again
+
+  Scenario: The h key does nothing when only one harness is configured
+    Given contexts for two Claude Code profiles
+    And the merged Session View is open
+    When I press h
+    Then sessions from every harness are listed again
+
+  Scenario: Labels are keyed per harness so IDs from different agents never collide
+    Given a Claude Code session and a pi session that share the id "same-id"
+    When I label the pi session "pi label"
+    Then the pi session shows "pi label" and the Claude Code session does not
+    And a label stored under the bare id "same-id" still applies to the Claude Code session
+
+  Scenario: The header marks spend as partial when a harness records no cost
+    Given a session active this month whose harness records no cost
+    Then the header spend reads "$0.00 + n/a"

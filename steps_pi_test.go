@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cucumber/godog"
 )
@@ -37,6 +38,7 @@ type piWorld struct {
 
 	fakeDir, recordFile, origPATH string
 	sess                          SessionSummary
+	m                             model
 }
 
 func absPath(p string) string {
@@ -266,6 +268,85 @@ func initPiScenario(ctx *godog.ScenarioContext) {
 		}
 		if string(want) != screen {
 			return fmt.Errorf("screen differs\n--- want ---\n%s\n--- got ---\n%s", want, screen)
+		}
+		return nil
+	})
+
+	ctx.Step(`^the merged Session View is open$`, func() error {
+		m := layoutModel(0)
+		m.config = w.cfg
+		m.projects = w.projects
+		m.sessionFilterProj = -1
+		m.activeView = viewSessions
+		w.m = resize(m, 120, 20)
+		return nil
+	})
+	ctx.Step(`^I press h$`, func() error {
+		next, _ := w.m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+		w.m = next.(model)
+		return nil
+	})
+	listed := func() string {
+		var kinds []string
+		for _, s := range w.m.visibleSessions() {
+			kinds = append(kinds, s.Harness)
+		}
+		sort.Strings(kinds)
+		return strings.Join(kinds, ",")
+	}
+	ctx.Step(`^only (\w+) sessions are listed$`, func(kind string) error {
+		if got := listed(); got != kind {
+			return fmt.Errorf("listed %q, want only %q", got, kind)
+		}
+		return nil
+	})
+	ctx.Step(`^sessions from every harness are listed again$`, func() error {
+		if w.m.harnessFilter != "" {
+			return fmt.Errorf("harness filter is still %q", w.m.harnessFilter)
+		}
+		// the fixtures hold one claude and one pi session (none when unscanned)
+		if got := listed(); got != "claude,pi" && got != "" {
+			return fmt.Errorf("listed %q", got)
+		}
+		return nil
+	})
+
+	var labelled []SessionSummary
+	ctx.Step(`^a Claude Code session and a pi session that share the id "([^"]*)"$`, func(id string) error {
+		labelled = []SessionSummary{{Harness: "claude", ID: id}, {Harness: "pi", ID: id}}
+		w.m = layoutModel(0)
+		return nil
+	})
+	ctx.Step(`^I label the pi session "([^"]*)"$`, func(label string) error {
+		w.m.sessionNames[nameKey(labelled[1])] = label
+		return nil
+	})
+	ctx.Step(`^the pi session shows "([^"]*)" and the Claude Code session does not$`, func(label string) error {
+		if w.m.sessionName(labelled[1]) != label || w.m.sessionName(labelled[0]) != "" {
+			return fmt.Errorf("pi=%q claude=%q", w.m.sessionName(labelled[1]), w.m.sessionName(labelled[0]))
+		}
+		return nil
+	})
+	ctx.Step(`^a label stored under the bare id "([^"]*)" still applies to the Claude Code session$`, func(id string) error {
+		w.m.sessionNames[id] = "legacy label"
+		if got := w.m.sessionName(labelled[0]); got != "legacy label" {
+			return fmt.Errorf("got %q", got)
+		}
+		return nil
+	})
+
+	ctx.Step(`^a session active this month whose harness records no cost$`, func() error {
+		w.projects = GroupByCwd([]SessionSummary{{Cwd: "/p", NoCost: true, LastActive: time.Now()}})
+		w.cfg = AppConfig{CurrentContext: "work", Contexts: map[string]ContextConfig{"work": {Alias: "claude-work", BaseDir: "/x"}}}
+		return nil
+	})
+	ctx.Step(`^the header spend reads "([^"]*)"$`, func(want string) error {
+		m := layoutModel(0)
+		m.config = w.cfg
+		m.projects = w.projects
+		out := ansi.Strip(resize(m, 120, 12).View())
+		if !strings.Contains(out, "Estimated Spend: "+want) {
+			return fmt.Errorf("header lacks %q:\n%s", want, out)
 		}
 		return nil
 	})

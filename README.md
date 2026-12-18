@@ -113,6 +113,7 @@ at the top. Press `s` to switch to the per-project list and back.
 | `s` | Toggle between the Project View and the all-sessions list (newest first, with a PROJECT column) |
 | `n` | Start a new Claude Code session in the selected project's (Project View) or session's (Session View) directory, using the current context's profile |
 | `R` | Rename the selected session (a display-only label that takes precedence over the name Claude Code shows, stored in `~/.config/c9s/session-names.yaml` — never touches the underlying transcript or its session ID, so `--resume` keeps working) |
+| `h` | Cycle the harness filter (all → claude → pi → codex); only when more than one harness is configured |
 | `d` | Delete the selected session (asks for `y`/`n` confirmation) |
 | `q` / `Ctrl+C` | Quit |
 

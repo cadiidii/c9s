@@ -297,3 +297,18 @@ func AllSessions(projects []ProjectSummary) []SessionSummary {
 	})
 	return all
 }
+
+// MonthlyUnknownCost reports whether any session active in ref's month has no
+// recorded cost, so the header can label the spend figure as partial.
+func MonthlyUnknownCost(projects []ProjectSummary, ref time.Time) bool {
+	y, m, _ := ref.Date()
+	for _, p := range projects {
+		for _, s := range p.Sessions {
+			sy, sm, _ := s.LastActive.Date()
+			if s.NoCost && sy == y && sm == m {
+				return true
+			}
+		}
+	}
+	return false
+}

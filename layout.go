@@ -209,7 +209,14 @@ func (m model) renderHeader() []string {
 	if m.config.IsAll() {
 		line1 = fmt.Sprintf("Context: [%s] (every harness)  |  Base: %s", accentText.Render(AllContext), strings.Join(m.contextKeys()[1:], ", "))
 	}
-	line2 := fmt.Sprintf("Tokens (Month): %s      |  Estimated Spend: $%.2f", formatTokens(tokens), cost)
+	spend := fmt.Sprintf("$%.2f", cost)
+	if MonthlyUnknownCost(m.projects, time.Now()) {
+		spend += " + n/a" // some sessions' harness records no cost
+	}
+	line2 := fmt.Sprintf("Tokens (Month): %s      |  Estimated Spend: %s", formatTokens(tokens), spend)
+	if m.harnessFilter != "" {
+		line2 += "  |  Harness: " + accentText.Render(m.harnessFilter)
+	}
 	return []string{m.bar(headerStyle, line1), m.bar(headerStyle, line2)}
 }
 
@@ -369,6 +376,9 @@ func (m model) renderFooter() string {
 		legend = " <Esc> Back  <:> Cmd  <q> Quit "
 	default:
 		legend = " <Enter> Sessions  <s> Sessions  <n> New  <j/k> Move  </> Filter  <:> Cmd  <q> Quit "
+	}
+	if m.config.MultiHarness() && (m.activeView == viewSessions || m.activeView == viewProjects) {
+		legend = strings.Replace(legend, "<:> Cmd", "<h> Harness <:> Cmd", 1)
 	}
 	if m.statusMsg != "" {
 		legend = fmt.Sprintf(" [%s] |%s", m.statusMsg, legend)
