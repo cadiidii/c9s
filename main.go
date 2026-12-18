@@ -66,6 +66,12 @@ type model struct {
 	// harnessFilter limits lists to one harness ("" = all); cycled with h.
 	harnessFilter string
 
+	// grepQuery/grepHits are the result of the last :grep (nil hits = none active).
+	grepQuery   string
+	grepHits    map[string]GrepHit
+	grepRunning bool
+
+	pickingNew    *newTarget // pending harness choice for "n" in the merged context
 	confirmDelete *SessionSummary
 	statusMsg     string
 
@@ -207,6 +213,21 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.statusMsg = string(msg)
 		return m, nil
 
+	case grepDoneMsg:
+		if msg.query != m.grepQuery {
+			return m, nil // superseded by a newer :grep
+		}
+		m.grepRunning = false
+		m.grepHits = msg.hits
+		if m.grepHits == nil {
+			m.grepHits = map[string]GrepHit{}
+		}
+		m.activeView = viewSessions
+		m.sessionFilterProj = -1
+		m.cursor, m.offset = 0, 0
+		m.statusMsg = grepStatus(msg.query, msg.hits)
+		return m, nil
+
 	case queriesLoadedMsg:
 		if msg.sessionID != m.queriesSessionID {
 			return m, nil // stale response from a session we've since navigated away from
@@ -247,6 +268,10 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.pickingNew != nil {
+		return m.handlePickHarnessKey(msg)
+	}
+
 	if m.renaming {
 		return m.handleRenameKey(msg)
 	}
@@ -278,6 +303,12 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.filterQuery != "" {
 			m.filterQuery = ""
 			m.cursor = 0
+			return m, nil
+		}
+		if m.grepHits != nil {
+			m.grepHits, m.grepQuery = nil, ""
+			m.cursor = 0
+			m.statusMsg = "grep cleared"
 			return m, nil
 		}
 		switch m.activeView {
@@ -341,6 +372,14 @@ func (m model) handleCommandKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		cmd := strings.TrimSpace(m.commandInput)
 		m.inCommand = false
 		m.commandInput = ""
+		if rest, ok := strings.CutPrefix(cmd, "grep "); ok && strings.TrimSpace(rest) != "" {
+			return m.startGrep(strings.TrimSpace(rest))
+		}
+		if cmd == "grep" {
+			m.grepHits, m.grepQuery = nil, ""
+			m.statusMsg = "usage: :grep <text>  (searches all transcripts)"
+			return m, nil
+		}
 		switch cmd {
 		case "ctx":
 			m.activeView = viewContexts
@@ -568,8 +607,61 @@ func (m model) handleNewSession() (tea.Model, tea.Cmd) {
 	default:
 		return m, nil
 	}
-	ctx := m.config.ContextFor(ref)
+	if m.config.IsAll() {
+		// In the merged context the user chooses which agent to start.
+		m.pickingNew = &newTarget{dir: dir, ref: ref}
+		return m, nil
+	}
+	return m.launchNew(m.config.ContextFor(ref), dir)
+}
 
+// newTarget is a pending "n" in the merged context, waiting for a harness choice.
+type newTarget struct {
+	dir string
+	ref SessionSummary
+}
+
+// harnessKeys maps the picker's single keys to harness kinds.
+var harnessKeys = map[string]string{"c": "claude", "p": "pi", "x": "codex"}
+
+// contextForHarness finds the context to start a new session of kind in:
+// the reference session's own context if it matches, else the first (by key)
+// context using that harness.
+func (m model) contextForHarness(kind string, ref SessionSummary) (ContextConfig, bool) {
+	if ctx, ok := m.config.Contexts[ref.Context]; ok && (ctx.Harness == kind || (ctx.Harness == "" && kind == DefaultHarness)) {
+		return ctx, true
+	}
+	for _, k := range m.contextKeys() {
+		ctx, ok := m.config.Contexts[k]
+		if ok && (ctx.Harness == kind || (ctx.Harness == "" && kind == DefaultHarness)) {
+			return ctx, true
+		}
+	}
+	return ContextConfig{}, false
+}
+
+func (m model) handlePickHarnessKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	t := *m.pickingNew
+	kind := ""
+	switch k := msg.String(); k {
+	case "esc":
+		m.pickingNew = nil
+		m.statusMsg = "new session cancelled"
+		return m, nil
+	case "enter":
+		kind = harnessOf(t.ref)
+	default:
+		kind = harnessKeys[k]
+	}
+	ctx, ok := m.contextForHarness(kind, t.ref)
+	if kind == "" || !ok {
+		return m, nil // not a configured harness: keep asking
+	}
+	m.pickingNew = nil
+	return m.launchNew(ctx, t.dir)
+}
+
+func (m model) launchNew(ctx ContextConfig, dir string) (tea.Model, tea.Cmd) {
 	h, err := HarnessFor(ctx)
 	if err != nil {
 		return m, func() tea.Msg { return statusMsg("new session failed: " + err.Error()) }
@@ -711,13 +803,12 @@ func (m model) visibleProjects() []ProjectSummary {
 	if m.filterQuery == "" && m.harnessFilter == "" {
 		return m.projects
 	}
-	q := strings.ToLower(m.filterQuery)
 	var out []ProjectSummary
 	for _, p := range m.projects {
 		if m.harnessFilter != "" && !projectHasHarness(p, m.harnessFilter) {
 			continue
 		}
-		if strings.Contains(strings.ToLower(p.Cwd), q) {
+		if m.filterQuery == "" || m.projectMatches(p, m.filterQuery) {
 			out = append(out, p)
 		}
 	}
@@ -768,26 +859,27 @@ func (m model) visibleSessions() []SessionSummary {
 	} else {
 		base = AllSessions(m.projects)
 	}
-	if m.filterQuery == "" && m.harnessFilter == "" {
+	if m.filterQuery == "" && m.harnessFilter == "" && m.grepHits == nil {
 		return base
 	}
-	q := strings.ToLower(m.filterQuery)
 	var out []SessionSummary
 	for _, s := range base {
-		if m.harnessFilter != "" && s.Harness != m.harnessFilter && !(s.Harness == "" && m.harnessFilter == DefaultHarness) {
+		if m.harnessFilter != "" && harnessOf(s) != m.harnessFilter {
 			continue
 		}
-		if strings.Contains(strings.ToLower(s.LastPrompt), q) || strings.Contains(strings.ToLower(s.ID), q) ||
-			strings.Contains(strings.ToLower(m.sessionName(s)), q) || strings.Contains(strings.ToLower(s.Harness), q) ||
-			(m.sessionFilterProj < 0 && strings.Contains(strings.ToLower(sessionProject(s)), q)) {
-			out = append(out, s)
+		if m.grepHits != nil {
+			if _, ok := m.grepHits[s.Path]; !ok {
+				continue
+			}
 		}
+		if m.filterQuery != "" && !m.sessionMatches(s, m.filterQuery) {
+			continue
+		}
+		out = append(out, s)
 	}
 	return out
 }
 
-// sessionName is what the NAME column shows: a name set in c9s wins, then the
-// name from Claude Code (/rename, then its generated title).
 // nameKey is the key of a session's c9s-only label in session-names.yaml.
 // Claude Code sessions keep their bare session ID (so labels written before
 // multi-harness support still apply); other harnesses are prefixed with the
@@ -844,11 +936,14 @@ func formatTokens(n int64) string {
 	return string(out)
 }
 
+// nowFunc is the clock; tests pin it so relative times and month totals are stable.
+var nowFunc = time.Now
+
 func relTime(t time.Time) string {
 	if t.IsZero() {
 		return "unknown"
 	}
-	d := time.Since(t)
+	d := nowFunc().Sub(t)
 	switch {
 	case d < time.Minute:
 		return "just now"
@@ -886,4 +981,16 @@ func main() {
 		fmt.Fprintf(os.Stderr, "c9s: fatal: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// startGrep searches every session of the current context (all harnesses in
+// "all") in the background and then shows only the matching sessions.
+func (m model) startGrep(query string) (tea.Model, tea.Cmd) {
+	sessions := AllSessions(m.projects)
+	m.grepQuery = query
+	m.grepRunning = true
+	m.grepHits = nil
+	m.statusMsg = fmt.Sprintf("grepping %d sessions for %q...", len(sessions), query)
+	run := grepCmd(sessions, query)
+	return m, func() tea.Msg { return run() }
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -204,13 +203,13 @@ func (m model) bodyLines() []string {
 
 func (m model) renderHeader() []string {
 	ctx := m.config.Contexts[m.config.CurrentContext]
-	tokens, cost := MonthlyTotals(m.projects, time.Now())
+	tokens, cost := MonthlyTotals(m.projects, nowFunc())
 	line1 := fmt.Sprintf("Context: [%s] (%s)  |  Base: %s/projects/", accentText.Render(m.config.CurrentContext), ctx.Alias, ctx.BaseDir)
 	if m.config.IsAll() {
 		line1 = fmt.Sprintf("Context: [%s] (every harness)  |  Base: %s", accentText.Render(AllContext), strings.Join(m.contextKeys()[1:], ", "))
 	}
 	spend := fmt.Sprintf("$%.2f", cost)
-	if MonthlyUnknownCost(m.projects, time.Now()) {
+	if MonthlyUnknownCost(m.projects, nowFunc()) {
 		spend += " + n/a" // some sessions' harness records no cost
 	}
 	line2 := fmt.Sprintf("Tokens (Month): %s      |  Estimated Spend: %s", formatTokens(tokens), spend)
@@ -284,6 +283,9 @@ func (m model) renderProjects() []string {
 func (m model) renderSessions() []string {
 	sessions := m.visibleSessions()
 	if len(sessions) == 0 {
+		if m.grepHits != nil {
+			return []string{dimStyle.Render(fmt.Sprintf("No sessions contain %q. Esc clears the search.", m.grepQuery))}
+		}
 		return []string{dimStyle.Render("No sessions found.")}
 	}
 	global := m.sessionFilterProj < 0
@@ -298,8 +300,12 @@ func (m model) renderSessions() []string {
 	if global {
 		cols = append(cols, column{title: "PROJECT", flex: 4, min: 14, max: 45})
 	}
+	lastTitle := "LAST PROMPT"
+	if m.grepHits != nil {
+		lastTitle = "MATCH (" + m.grepQuery + ")"
+	}
 	cols = append(cols,
-		column{title: "LAST PROMPT", flex: 7, min: 20},
+		column{title: lastTitle, flex: 7, min: 20},
 		column{title: "EXCHNG", width: 6},
 		column{title: "TOKENS", width: 8},
 	)
@@ -320,7 +326,11 @@ func (m model) renderSessions() []string {
 		if global {
 			row = append(row, sessionProject(sess))
 		}
-		rows = append(rows, append(row, sess.LastPrompt, fmt.Sprint(sess.Exchanges), formatTokens(sess.Tokens)))
+		last := sess.LastPrompt
+		if h, ok := m.grepHits[sess.Path]; ok && m.grepHits != nil {
+			last = fmt.Sprintf("[%d] %s", h.Count, h.Snippet)
+		}
+		rows = append(rows, append(row, last, fmt.Sprint(sess.Exchanges), formatTokens(sess.Tokens)))
 	}
 	return m.renderTable(cols, rows)
 }
@@ -356,6 +366,15 @@ func (m model) renderQueries() []string {
 }
 
 func (m model) renderFooter() string {
+	if m.pickingNew != nil {
+		var opts []string
+		for _, k := range []string{"c", "p", "x"} {
+			if _, ok := m.contextForHarness(harnessKeys[k], m.pickingNew.ref); ok {
+				opts = append(opts, "<"+k+"> "+harnessKeys[k])
+			}
+		}
+		return m.bar(footerStyle, fmt.Sprintf(" new session in %s: %s  <Enter> %s  <Esc> cancel", m.pickingNew.dir, strings.Join(opts, "  "), harnessOf(m.pickingNew.ref)))
+	}
 	if m.renaming {
 		return m.bar(footerStyle, "rename: "+m.renameInput)
 	}
@@ -379,6 +398,9 @@ func (m model) renderFooter() string {
 	}
 	if m.config.MultiHarness() && (m.activeView == viewSessions || m.activeView == viewProjects) {
 		legend = strings.Replace(legend, "<:> Cmd", "<h> Harness <:> Cmd", 1)
+	}
+	if m.grepHits != nil {
+		legend = " <Esc> Clear grep |" + legend
 	}
 	if m.statusMsg != "" {
 		legend = fmt.Sprintf(" [%s] |%s", m.statusMsg, legend)

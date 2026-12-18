@@ -42,3 +42,14 @@ Feature: Codex sessions
     Given the Codex fixture home directory
     When I scan the Codex context
     Then the delete confirmation for the Codex session mentions Codex's own index
+
+  Scenario: A Codex session without an index entry is named from Codex's thread database
+    Given a Codex home with no session index whose thread database titles the fixture session "Fix flaky deploy" on branch "fix/x"
+    When I scan the Codex context
+    Then the Codex session is named "Fix flaky deploy" with id "codex000-0000-0000-0000-000000000001"
+    And the Codex session is on the git branch "fix/x"
+
+  Scenario: A name set in Codex's thread database beats its generated title
+    Given a Codex home with no session index whose thread database names the fixture session "Deploy work" and titles it "Fix flaky deploy"
+    When I scan the Codex context
+    Then the Codex session is named "Deploy work" with id "codex000-0000-0000-0000-000000000001"

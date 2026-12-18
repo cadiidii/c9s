@@ -129,6 +129,40 @@ func codexNames(home string) map[string]string {
 	return names
 }
 
+type codexThread struct {
+	Name, Branch, Title string
+}
+
+// codexThreads reads id -> name/branch/title from state_5.sqlite via the
+// sqlite3 CLI in read-only mode. It is strictly optional: if sqlite3 or the
+// database is missing, or the schema differs, it returns nothing and c9s
+// carries on with the rollout files and session_index.jsonl alone. c9s never
+// writes to Codex's database.
+func codexThreads(home string) map[string]codexThread {
+	out := map[string]codexThread{}
+	db, _ := filepath.Glob(filepath.Join(home, "state_*.sqlite"))
+	bin, err := exec.LookPath("sqlite3")
+	if err != nil || len(db) == 0 {
+		return out
+	}
+	sort.Strings(db)
+	raw, err := exec.Command(bin, "-readonly", "-json", db[len(db)-1],
+		"select id, coalesce(name,'') as name, coalesce(git_branch,'') as branch, substr(coalesce(title,''),1,300) as title from threads").Output()
+	if err != nil || len(raw) == 0 {
+		return out
+	}
+	var rows []struct {
+		ID, Name, Branch, Title string
+	}
+	if json.Unmarshal(raw, &rows) != nil {
+		return out
+	}
+	for _, r := range rows {
+		out[r.ID] = codexThread{Name: r.Name, Branch: r.Branch, Title: r.Title}
+	}
+	return out
+}
+
 // ParseCodexSession summarises one rollout file.
 func ParseCodexSession(path string) (SessionSummary, error) {
 	s := SessionSummary{Harness: "codex", Path: path, NoCost: true, ProjectDir: filepath.Base(filepath.Dir(path))}
@@ -177,13 +211,25 @@ func (codexHarness) Scan(ctx ContextConfig) ([]ProjectSummary, error) {
 		return nil
 	})
 	names := codexNames(home)
+	threads := codexThreads(home)
 	var sessions []SessionSummary
 	for _, r := range parseFiles(files, ParseCodexSession) {
 		s := r.S
 		if r.Err != nil && s.ID == "" {
 			continue
 		}
+		// Name precedence: session_index thread_name, then the sqlite name,
+		// then the first line of Codex's generated title.
 		s.CustomTitle = names[s.ID]
+		if th, ok := threads[s.ID]; ok {
+			if s.CustomTitle == "" {
+				s.CustomTitle = th.Name
+			}
+			if s.CustomTitle == "" {
+				s.AITitle = truncate(strings.SplitN(th.Title, "\n", 2)[0], 80)
+			}
+			s.GitBranch = th.Branch
+		}
 		sessions = append(sessions, s)
 	}
 	return GroupByCwd(sessions), nil

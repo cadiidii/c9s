@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ type codexWorld struct {
 	proj     ProjectSummary
 
 	fakeDir, recordFile, origPATH string
+	tmpHome                       string
 }
 
 func (w *codexWorld) session() SessionSummary { return w.projects[0].Sessions[0] }
@@ -49,6 +51,9 @@ func initCodexScenario(ctx *godog.ScenarioContext) {
 		}
 		if w.fakeDir != "" {
 			os.RemoveAll(w.fakeDir)
+		}
+		if w.tmpHome != "" {
+			os.RemoveAll(w.tmpHome)
 		}
 		return c, nil
 	})
@@ -200,6 +205,37 @@ func initCodexScenario(ctx *godog.ScenarioContext) {
 		return nil
 	})
 
+	dbHome := func(name, title, branch string) error {
+		if _, err := exec.LookPath("sqlite3"); err != nil {
+			return godog.ErrPending // optional dependency of the feature itself
+		}
+		home, err := os.MkdirTemp("", "c9s-codexdb-*")
+		if err != nil {
+			return err
+		}
+		w.tmpHome = home
+		if out, err := exec.Command("cp", "-R", "testdata/codex/sessions", filepath.Join(home, "sessions")).CombinedOutput(); err != nil {
+			return fmt.Errorf("copy: %v %s", err, out)
+		}
+		sql := fmt.Sprintf("create table threads(id text, name text, title text, git_branch text); insert into threads values('codex000-0000-0000-0000-000000000001','%s','%s\nsecond line of the title','%s');", name, title, branch)
+		if out, err := exec.Command("sqlite3", filepath.Join(home, "state_5.sqlite"), sql).CombinedOutput(); err != nil {
+			return fmt.Errorf("sqlite3: %v %s", err, out)
+		}
+		w.ctxCfg = ContextConfig{Harness: "codex", Dir: home}
+		return nil
+	}
+	ctx.Step(`^a Codex home with no session index whose thread database titles the fixture session "([^"]*)" on branch "([^"]*)"$`, func(title, branch string) error {
+		return dbHome("", title, branch)
+	})
+	ctx.Step(`^a Codex home with no session index whose thread database names the fixture session "([^"]*)" and titles it "([^"]*)"$`, func(name, title string) error {
+		return dbHome(name, title, "")
+	})
+	ctx.Step(`^the Codex session is on the git branch "([^"]*)"$`, func(b string) error {
+		if got := w.session().GitBranch; got != b {
+			return fmt.Errorf("branch %q", got)
+		}
+		return nil
+	})
 	ctx.Step(`^the delete confirmation for the Codex session mentions Codex's own index$`, func() error {
 		m := layoutModel(0)
 		m.config = AppConfig{CurrentContext: "codex", Contexts: map[string]ContextConfig{"codex": w.ctxCfg}}
