@@ -229,8 +229,8 @@ func ScanProjects(baseDir string) ([]ProjectSummary, error) {
 		}
 
 		proj := ProjectSummary{DirName: e.Name()}
-		for _, path := range files {
-			sess, err := ParseSession(path)
+		for _, r := range parseFiles(files, ParseSession) {
+			sess, err := r.S, r.Err
 			if err != nil {
 				continue
 			}

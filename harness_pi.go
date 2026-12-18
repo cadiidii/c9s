@@ -155,9 +155,9 @@ func (piHarness) Scan(ctx ContextConfig) ([]ProjectSummary, error) {
 		return nil, err
 	}
 	var sessions []SessionSummary
-	for _, p := range files {
-		if s, err := ParsePiSession(p); err == nil || s.ID != "" {
-			sessions = append(sessions, s)
+	for _, r := range parseFiles(files, ParsePiSession) {
+		if r.Err == nil || r.S.ID != "" {
+			sessions = append(sessions, r.S)
 		}
 	}
 	return GroupByCwd(sessions), nil
