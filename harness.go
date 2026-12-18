@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"sort"
 )
 
 // ErrUnsupported is returned by a Harness for an operation it cannot provide
@@ -53,4 +54,42 @@ func HarnessFor(ctx ContextConfig) (Harness, error) {
 		return nil, fmt.Errorf("unknown harness %q", kind)
 	}
 	return h, nil
+}
+
+// GroupByCwd groups sessions into projects by working directory (falling back
+// to the session's storage directory when no cwd was recorded), newest first.
+// It is how non-Claude harnesses, which don't store one folder per project in
+// a uniform way, build the Project View, and how a merged context combines
+// harnesses.
+func GroupByCwd(sessions []SessionSummary) []ProjectSummary {
+	idx := map[string]int{}
+	var projects []ProjectSummary
+	for _, s := range sessions {
+		key := s.Cwd
+		if key == "" {
+			key = s.ProjectDir
+		}
+		i, ok := idx[key]
+		if !ok {
+			i = len(projects)
+			idx[key] = i
+			projects = append(projects, ProjectSummary{Cwd: key, DirName: s.ProjectDir})
+		}
+		p := &projects[i]
+		p.Sessions = append(p.Sessions, s)
+		p.TotalCost += s.CostUSD
+		p.TotalTokens += s.Tokens
+		if s.LastActive.After(p.LastActive) {
+			p.LastActive = s.LastActive
+			if s.GitBranch != "" {
+				p.GitBranch = s.GitBranch
+			}
+		}
+	}
+	for i := range projects {
+		ss := projects[i].Sessions
+		sort.Slice(ss, func(a, b int) bool { return ss[a].LastActive.After(ss[b].LastActive) })
+	}
+	sort.Slice(projects, func(a, b int) bool { return projects[a].LastActive.After(projects[b].LastActive) })
+	return projects
 }

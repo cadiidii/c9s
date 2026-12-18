@@ -1,0 +1,2 @@
+{"type":"user","cwd":"/tmp/alpha","timestamp":"2026-12-05T09:00:00Z","message":{"role":"user","content":"claude prompt"}}
+{"type":"cost-state","timestamp":"2026-12-05T09:01:00Z","totalCostUSD":1.5,"modelUsage":{"m":{"inputTokens":1000,"costUSD":1.5}}}
