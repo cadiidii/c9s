@@ -151,6 +151,11 @@ func grepFile(path string, needle []byte) (GrepHit, bool) {
 			if hi > len(line) {
 				hi = len(line)
 			}
+			if lo > 0 { // start on a word boundary, not mid-word
+				if j := bytes.IndexByte(line[lo:i], ' '); j >= 0 {
+					lo += j + 1
+				}
+			}
 			hit.Snippet = truncate(cleanSnippet(string(line[lo:hi])), 140)
 		}
 	}
